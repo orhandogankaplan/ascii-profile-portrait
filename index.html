@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ascii-profile-portrait — turn your photo into a self-drawing GitHub portrait</title>
+<meta name="description" content="Turn a photo into an animated ASCII portrait SVG that draws itself on your GitHub profile README.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#e9ecef;
+    --panel:#f6f7f8;
+    --ink:#1a1f2b;
+    --muted:#5b6472;
+    --rule:#c9ced6;
+    --act:#2f3bd6;
+    --act-ink:#ffffff;
+    --stage-dark:#0d1117;
+    --stage-light:#ffffff;
+    --sans:'Familjen Grotesk', system-ui, sans-serif;
+    --mono:'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5}
+  a{color:var(--act)}
+  :focus-visible{outline:2px solid var(--act);outline-offset:2px}
+
+  .top{max-width:1240px;margin:0 auto;padding:40px 28px 8px;display:flex;justify-content:space-between;align-items:baseline;gap:24px;flex-wrap:wrap}
+  .top h1{font-family:var(--mono);font-weight:600;font-size:clamp(22px,3vw,30px);letter-spacing:-0.01em;margin:0}
+  .top h1 span{color:var(--muted);font-weight:400}
+  .top p{margin:0;color:var(--muted);max-width:52ch}
+
+  main{max-width:1240px;margin:0 auto;padding:20px 28px 60px;display:grid;grid-template-columns:340px 1fr;gap:28px;align-items:start}
+  main > *{min-width:0}
+  @media (max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:16px}.stagewrap{position:static}.top{padding:28px 16px 4px}}
+
+  .controls{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:20px}
+  fieldset{border:0;margin:0 0 18px;padding:0 0 18px;border-bottom:1px solid var(--rule)}
+  fieldset:last-of-type{border-bottom:0;margin-bottom:0;padding-bottom:0}
+  legend{font-weight:600;font-size:15px;padding:0;margin-bottom:10px}
+  label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+  .row{display:flex;gap:8px;align-items:center}
+  input[type=text],input[type=number],select{width:100%;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:#fff;color:var(--ink)}
+  input[type=range]{width:100%;accent-color:var(--act)}
+  input[type=color]{width:44px;height:36px;border:1px solid var(--rule);border-radius:6px;background:#fff;padding:2px}
+  .val{font-family:var(--mono);font-size:12px;color:var(--ink);float:right}
+  .check{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink);margin-top:10px}
+  .hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+  button{font:inherit;font-size:14px;font-weight:600;border-radius:6px;padding:9px 14px;cursor:pointer;border:1px solid var(--rule);background:#fff;color:var(--ink)}
+  button.primary{background:var(--act);color:var(--act-ink);border-color:var(--act)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .drop{border:1.5px dashed var(--rule);border-radius:8px;padding:14px;text-align:center;font-size:14px;color:var(--muted);cursor:pointer;margin-top:10px}
+  .drop.over{border-color:var(--act);color:var(--act)}
+  .or{font-size:13px;color:var(--muted);text-align:center;margin:10px 0 0}
+  .sub{display:none}
+  .sub.on{display:block}
+
+  .stagewrap{position:sticky;top:20px}
+  .stagebar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+  .stagebar .seg{display:inline-flex;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+  .seg button{border:0;border-radius:0;background:transparent;font-weight:500;padding:7px 12px}
+  .seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+  .stage{border-radius:10px;border:1px solid var(--rule);background:var(--stage-dark);min-height:520px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:12px;transition:background .2s}
+  .stage.light{background:var(--stage-light)}
+  .stage img{max-width:100%;height:auto;display:block}
+  .empty{font-family:var(--mono);color:#6e7681;font-size:13px;white-space:pre;line-height:1.15;text-align:left}
+  .stage.light .empty{color:#8c959f}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .status{font-size:14px;color:var(--muted);margin-top:10px;min-height:1.5em}
+  .status.err{color:#b42318}
+
+  .snippet{margin-top:22px}
+  .snippet h2{font-size:17px;margin:0 0 6px}
+  .snippet ol{margin:6px 0 12px;padding-left:20px;color:var(--ink)}
+  .snippet li{margin:4px 0}
+  pre{font-family:var(--mono);font-size:13px;background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;overflow:auto;margin:0}
+  code{font-family:var(--mono);font-size:.92em}
+
+  footer{max-width:1240px;margin:0 auto;padding:0 28px 40px;color:var(--muted);font-size:14px}
+  @media (prefers-reduced-motion: reduce){.stage{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>ascii-profile-portrait <span>/ photo → self-drawing SVG</span></h1>
+  <p>Turn your photo into a character-drawn portrait that draws itself, dot by dot, when someone opens your GitHub profile. Everything runs in your browser. Your photo is never uploaded.</p>
+</header>
+
+<main>
+  <form class="controls" id="form" onsubmit="return false">
+    <fieldset>
+      <legend>Your photo</legend>
+      <label for="user">GitHub username</label>
+      <div class="row">
+        <input type="text" id="user" placeholder="octocat" autocomplete="off" spellcheck="false">
+        <button type="button" id="loadUser">Load</button>
+      </div>
+      <p class="or">or</p>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a photo file">Drop a photo here, or click to choose one</div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <p class="hint">A square, front-facing photo with a plain background works best.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Drawing</legend>
+      <label for="cols">Detail <span class="val" id="colsV">140</span></label>
+      <input type="range" id="cols" min="60" max="200" step="10" value="140">
+      <label for="sharp">Edge sharpening <span class="val" id="sharpV">1.8</span></label>
+      <input type="range" id="sharp" min="0" max="3" step="0.1" value="1.8">
+      <label for="gamma">Brightness curve <span class="val" id="gammaV">0.85</span></label>
+      <input type="range" id="gamma" min="0.5" max="1.5" step="0.05" value="0.85">
+      <label for="bg">Background removal</label>
+      <select id="bg">
+        <option value="smart">Smart: remove the photo's background color</option>
+        <option value="oval">Oval crop only</option>
+        <option value="none">Keep everything</option>
+      </select>
+      <div class="sub" id="bgSub">
+        <label for="thr">Removal strength <span class="val" id="thrV">0.16</span></label>
+        <input type="range" id="thr" min="0.04" max="0.4" step="0.01" value="0.16">
+      </div>
+      <label class="check"><input type="checkbox" id="invert"> Invert (for dark photos on a light background)</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Look</legend>
+      <label for="palette">Character color</label>
+      <div class="row">
+        <select id="palette">
+          <option value="mono">Grey (GitHub dark)</option>
+          <option value="green">Terminal green</option>
+          <option value="amber">Amber</option>
+          <option value="custom">Custom</option>
+        </select>
+        <input type="color" id="custom" value="#58a6ff" aria-label="Custom character color">
+      </div>
+      <label for="bgColor">Card background</label>
+      <select id="bgColor">
+        <option value="#0d1117">GitHub dark (#0d1117)</option>
+        <option value="#ffffff">GitHub light (#ffffff)</option>
+        <option value="none">Transparent</option>
+      </select>
+    </fieldset>
+
+    <fieldset>
+      <legend>Animation</legend>
+      <label for="anim">Drawing order</label>
+      <select id="anim">
+        <option value="top">Top to bottom</option>
+        <option value="center">From the center outward</option>
+        <option value="random">Random dots</option>
+        <option value="none">No animation</option>
+      </select>
+      <label for="dur">Duration <span class="val" id="durV">5.5s</span></label>
+      <input type="range" id="dur" min="1" max="12" step="0.5" value="5.5">
+    </fieldset>
+
+    <fieldset>
+      <legend>Stats under the portrait</legend>
+      <label class="check"><input type="checkbox" id="stats"> Show stats</label>
+      <div class="sub" id="statsSub">
+        <label for="s1">Big number and label</label>
+        <div class="row"><input type="text" id="s1" value="74" style="max-width:80px"><input type="text" id="s1l" value="contributions in the last year"></div>
+        <label for="s2">Second stat</label>
+        <div class="row"><input type="text" id="s2" value="13" style="max-width:80px"><input type="text" id="s2l" value="active days"></div>
+        <label for="s3">Third stat</label>
+        <div class="row"><input type="text" id="s3" value="56" style="max-width:80px"><input type="text" id="s3l" value="best week"></div>
+        <label for="spark">Line chart values (comma separated, optional)</label>
+        <input type="text" id="spark" placeholder="0,2,5,3,8,13,4">
+        <p class="hint">GitHub shows your yearly total above your contribution graph. Copy the numbers you want here.</p>
+      </div>
+    </fieldset>
+  </form>
+
+  <section class="stagewrap" aria-label="Preview">
+    <div class="stagebar">
+      <div class="seg" role="group" aria-label="Preview background">
+        <button type="button" id="darkBtn" aria-pressed="true">Dark preview</button>
+        <button type="button" id="lightBtn" aria-pressed="false">Light preview</button>
+      </div>
+      <button type="button" id="replay" disabled>Replay animation</button>
+    </div>
+    <div class="stage" id="stage">
+<div class="empty" id="empty">     .:-=+*#%@@%#*+=-:.
+   .-+#@@@@@@@@@@@@@@#+-.
+  :*@@@@@@@@@@@@@@@@@@@@*:
+  load a username or a photo
+  and your portrait shows here</div>
+    </div>
+    <div class="actions">
+      <button type="button" class="primary" id="download" disabled>Download portrait.svg</button>
+      <button type="button" id="copy" disabled>Copy README snippet</button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+
+    <div class="snippet">
+      <h2>Put it on your profile</h2>
+      <ol>
+        <li>Open the repository named exactly like your username (for example <code>octocat/octocat</code>). Create it if it does not exist and tick “Add a README file”.</li>
+        <li>Click “Add file → Upload files” there and upload <code>portrait.svg</code>.</li>
+        <li>Paste this at the top of <code>README.md</code> and commit:</li>
+      </ol>
+      <pre id="snippet"></pre>
+      <p class="hint">If your profile repository's branch is called <code>master</code>, change <code>main</code> in the link.</p>
+      <p class="hint">Changed the portrait later? Raise the <code>?v=</code> number so GitHub stops showing the cached copy. The full guide is in the <a href="https://github.com/orhandogankaplan/ascii-profile-portrait#readme">README</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Made by <a href="https://github.com/orhandogankaplan">@orhandogankaplan</a>. MIT licensed. <a href="https://github.com/orhandogankaplan/ascii-profile-portrait">Source on GitHub</a>.
+</footer>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
+  const CW = 4.5, LH = 7.875, FS = 7.5;
+  let image = null, svgText = '', svgUrl = null;
+
+  const status = (msg, err) => { $('status').textContent = msg; $('status').className = 'status' + (err ? ' err' : ''); };
+  const esc = ch => ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '"' ? '&quot;' : ch;
+  const escText = s => [...String(s)].map(esc).join('');
+
+  function hexToRgb(h){ h = h.replace('#',''); return [0,2,4].map(i => parseInt(h.slice(i,i+2),16)); }
+  function mix(a, b, t){ return '#' + a.map((v,i) => Math.round(v + (b[i]-v)*t).toString(16).padStart(2,'0')).join(''); }
+
+  function palette(){
+    const p = $('palette').value, bgv = $('bgColor').value;
+    const bg = hexToRgb(bgv === 'none' ? '#0d1117' : bgv);
+    const light = bgv === '#ffffff';
+    if (p === 'mono') return light ? ['#d0d7de','#afb8c1','#6e7781','#424a53','#1f2328'] : ['#3d444d','#6e7681','#9198a1','#c9d1d9','#f0f6fc'];
+    const base = hexToRgb(p === 'green' ? (light ? '#1a7f37' : '#39d353') : p === 'amber' ? (light ? '#9a6700' : '#f2b740') : $('custom').value);
+    return [0.25,0.45,0.65,0.85,1].map(t => mix(bg, base, t));
+  }
+
+  function loadImage(src){
+    return new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src; });
+  }
+
+  async function loadUser(){
+    const u = $('user').value.trim().replace(/^@/,'');
+    if (!/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(u)) { status('Enter a valid GitHub username, like octocat.', true); return; }
+    status('Loading the profile photo of @' + u + '…');
+    try { image = await loadImage('https://avatars.githubusercontent.com/' + encodeURIComponent(u) + '?s=460'); setSnippet(u); render(); }
+    catch { status('Could not load a photo for @' + u + '. Check the spelling, or upload a photo instead.', true); }
+  }
+
+  function loadFile(f){
+    if (!f || !f.type.startsWith('image/')) { status('That file is not an image. Choose a JPG, PNG or WebP photo.', true); return; }
+    const r = new FileReader();
+    r.onload = async () => { try { image = await loadImage(r.result); render(); } catch { status('This image could not be read. Try another file.', true); } };
+    r.readAsDataURL(f);
+  }
+
+  function sample(cols, rows, blur){
+    const c = document.createElement('canvas'); c.width = cols; c.height = rows;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    if (blur) x.filter = `blur(${blur}px)`;
+    const s = Math.min(image.width, image.height);
+    x.drawImage(image, (image.width - s)/2, (image.height - s)/2, s, s, 0, 0, cols, rows);
+    return x.getImageData(0, 0, cols, rows).data;
+  }
+
+  function build(){
+    const COLS = +$('cols').value, ROWS = Math.round(COLS * CW / LH);
+    const sharp = +$('sharp').value, gamma = +$('gamma').value, mode = $('bg').value, thr = +$('thr').value, inv = $('invert').checked;
+    const d = sample(COLS, ROWS, 0), db = sample(COLS, ROWS, 1.6);
+    const lum = (a, k) => (0.299*a[k] + 0.587*a[k+1] + 0.114*a[k+2]) / 255;
+
+    // background color estimate = average of the border pixels
+    let br = 0, bgc = 0, bb = 0, n = 0;
+    for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+      if (i > 1 && j > 1 && i < COLS-2 && j < ROWS-2) continue;
+      const k = (j*COLS+i)*4; br += d[k]; bgc += d[k+1]; bb += d[k+2]; n++;
+    }
+    br /= n; bgc /= n; bb /= n;
+
+    const V = [], M = [];
+    for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+      const k = (j*COLS+i)*4;
+      let l = lum(d, k), lb = lum(db, k);
+      if (inv) { l = 1 - l; lb = 1 - lb; }
+      V.push(l + sharp * (l - lb));
+      const nx = (i+.5)/COLS - .5, ny = (j+.5)/ROWS - .52;
+      const inOval = (nx*nx)/(.37*.37) + (ny*ny)/(.5*.5) < 1;
+      const dist = Math.hypot(d[k]-br, d[k+1]-bgc, d[k+2]-bb) / 441;
+      M.push(mode === 'none' ? 1 : mode === 'oval' ? (inOval ? 1 : 0) : (inOval && dist > thr ? 1 : 0));
+    }
+    const M2 = M.map((m, idx) => {
+      if (mode === 'none') return 1;
+      const i = idx % COLS, j = (idx / COLS) | 0; let s = 0, c = 0;
+      for (let dj = -2; dj <= 2; dj++) for (let di = -3; di <= 3; di++) {
+        const ii = i+di, jj = j+dj;
+        if (ii >= 0 && ii < COLS && jj >= 0 && jj < ROWS) { s += M[jj*COLS+ii]; c++; }
+      }
+      return s / c;
+    });
+    const inside = V.filter((v, i) => M2[i] > .5).sort((a, b) => a - b);
+    if (inside.length < 20) return null;
+    const lo = inside[Math.floor(inside.length*.03)], hi = inside[Math.floor(inside.length*.97)];
+
+    const grid = [];
+    for (let j = 0; j < ROWS; j++) {
+      const row = [];
+      for (let i = 0; i < COLS; i++) {
+        const idx = j*COLS+i, m = Math.max(0, Math.min(1, (M2[idx]-.3)/.4));
+        let v = Math.max(0, Math.min(1, (V[idx]-lo)/(hi-lo || 1))) * m;
+        if (m > 0 && v >= .03) { v = Math.pow(v, gamma); row.push([RAMP[Math.max(1, Math.round(v*(RAMP.length-1)))], Math.min(4, Math.floor(v*5))]); }
+        else row.push(null);
+      }
+      grid.push(row);
+    }
+    const first = grid.findIndex(r => r.some(Boolean));
+    const last = ROWS - 1 - [...grid].reverse().findIndex(r => r.some(Boolean));
+    return { grid, COLS, ROWS, first, last };
+  }
+
+  function makeSvg(art){
+    const { grid, COLS, first, last } = art;
+    const pal = palette(), bgv = $('bgColor').value, anim = $('anim').value, DUR = +$('dur').value;
+    const aw = COLS * CW, W = Math.max(900, Math.ceil(aw + 40)), ax = (W - aw) / 2, ay = 20;
+    const span = Math.max(1, last - first);
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const parts = [];
+    for (let j = first; j <= last; j++) {
+      const y = (ay + (j-first)*LH).toFixed(2);
+      let i = 0;
+      while (i < COLS) {
+        if (!grid[j][i]) { i++; continue; }
+        const b = grid[j][i][1], i0 = i; let t = '';
+        while (i < COLS && grid[j][i] && grid[j][i][1] === b && t.length < 3) { t += grid[j][i][0]; i++; }
+        let delay = 0;
+        if (anim === 'top') delay = ((j-first)/span)*DUR*.8 + rnd()*DUR*.2;
+        else if (anim === 'center') { const dx = (i0/COLS - .5), dy = ((j-first)/span - .5); delay = Math.min(1, Math.hypot(dx, dy)/.7)*DUR*.8 + rnd()*DUR*.2; }
+        else if (anim === 'random') delay = rnd()*DUR;
+        const style = anim === 'none' ? '' : ` style="animation-delay:${delay.toFixed(2)}s"`;
+        parts.push(`<text class="c b${b}" x="${(ax + i0*CW).toFixed(2)}" y="${y}" textLength="${(t.length*CW).toFixed(2)}"${style}>${[...t].map(esc).join('')}</text>`);
+      }
+    }
+    const pH = ay + (span + 1) * LH;
+    const font = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace";
+    const strong = pal[4], soft = bgv === '#ffffff' ? '#59636e' : '#8b949e', ruleC = bgv === '#ffffff' ? '#d1d9e0' : '#30363d';
+    const T = anim === 'none' ? 0 : DUR + .3;
+    let H = Math.ceil(pH + 10), statsSvg = '';
+
+    if ($('stats').checked) {
+      const sy = Math.ceil(pH) + 20, gx0 = 60, gx1 = W - 60;
+      const vals = $('spark').value.split(',').map(s => parseFloat(s.trim())).filter(v => !isNaN(v));
+      const gy0 = sy + 92, gh = 56;
+      H = vals.length > 1 ? gy0 + gh + 24 : sy + 96;
+      statsSvg += `<g class="${anim === 'none' ? '' : 'f'}" style="animation-delay:${T.toFixed(1)}s">
+<text x="${gx0}" y="${sy+44}" class="big">${escText($('s1').value)}</text>
+<text x="${gx0}" y="${sy+66}" class="l">${escText($('s1l').value)}</text>
+<text x="${gx1}" y="${sy+18}" class="n" text-anchor="end">${escText($('s2').value)}</text>
+<text x="${gx1}" y="${sy+34}" class="l" text-anchor="end">${escText($('s2l').value)}</text>
+<text x="${gx1}" y="${sy+60}" class="n" text-anchor="end">${escText($('s3').value)}</text>
+<text x="${gx1}" y="${sy+76}" class="l" text-anchor="end">${escText($('s3l').value)}</text>
+${vals.length > 1 ? `<line x1="${gx0}" y1="${gy0+gh}" x2="${gx1}" y2="${gy0+gh}" stroke="${ruleC}" stroke-width="1"/>` : ''}
+</g>`;
+      if (vals.length > 1) {
+        const mx = Math.max(...vals, 1), mn = Math.min(...vals, 0);
+        const pts = vals.map((v, i) => `${(gx0 + (gx1-gx0)*i/(vals.length-1)).toFixed(1)},${(gy0 + gh - gh*(v-mn)/(mx-mn || 1)).toFixed(1)}`).join(' ');
+        statsSvg += `\n<polyline class="${anim === 'none' ? '' : 'line'}" points="${pts}" fill="none" stroke="${strong}" stroke-width="1.6" stroke-linejoin="round"/>`;
+      }
+    }
+
+    const animCss = anim === 'none' ? '' : `
+.c{opacity:0;animation:dot .35s ease-out forwards}
+@keyframes dot{0%{opacity:0;fill:${strong}}60%{opacity:1;fill:${strong}}100%{opacity:1}}
+.f{opacity:0;animation:fade .8s ease-out forwards}
+@keyframes fade{to{opacity:1}}
+.line{stroke-dasharray:2400;stroke-dashoffset:2400;animation:draw 2.2s ease-in-out ${(T+.6).toFixed(1)}s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.c,.f{opacity:1;animation:none}.line{stroke-dashoffset:0;animation:none}}`;
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+<!-- Made with ascii-profile-portrait: https://github.com/orhandogankaplan/ascii-profile-portrait -->
+<style>
+.c{font-family:${font};font-size:${FS}px;font-weight:700;white-space:pre}
+${pal.map((c, i) => `.b${i}{fill:${c}}`).join('')}
+.big{font-family:${font};font-size:54px;font-weight:700;fill:${strong}}
+.n{font-family:${font};font-size:22px;font-weight:700;fill:${strong}}
+.l{font-family:${font};font-size:12px;fill:${soft}}${animCss}
+</style>
+${bgv === 'none' ? '' : `<rect width="${W}" height="${H}" fill="${bgv}"/>`}
+<g lengthAdjust="spacingAndGlyphs" xml:space="preserve">
+${parts.join('\n')}
+</g>
+${statsSvg}
+</svg>
+`;
+  }
+
+  let timer = null;
+  function render(){
+    if (!image) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const art = build();
+      if (!art) { status('Background removal hid the whole photo. Lower the removal strength or choose “Oval crop only”.', true); return; }
+      svgText = makeSvg(art);
+      show();
+      const kb = Math.round(new Blob([svgText]).size / 1024);
+      status(`Portrait ready: ${kb} KB.` + (kb > 900 ? ' That is large; lower the detail for a faster profile.' : ''));
+      ['download','copy','replay'].forEach(id => $(id).disabled = false);
+    }, 120);
+  }
+
+  function show(){
+    if (svgUrl) URL.revokeObjectURL(svgUrl);
+    svgUrl = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+    const stage = $('stage'); stage.innerHTML = '';
+    const im = document.createElement('img'); im.src = svgUrl; im.alt = 'Preview of your ASCII portrait'; stage.appendChild(im);
+  }
+
+  function setSnippet(u){
+    const name = u || 'YOUR-USERNAME';
+    $('snippet').textContent = `<p align="center">\n  <img src="https://raw.githubusercontent.com/${name}/${name}/main/portrait.svg?v=1" width="100%" alt="ASCII portrait of ${name}" />\n</p>`;
+  }
+  setSnippet('');
+
+  // events
+  $('loadUser').onclick = loadUser;
+  $('user').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); loadUser(); } });
+  const drop = $('drop');
+  drop.onclick = () => $('file').click();
+  drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+  $('file').onchange = e => loadFile(e.target.files[0]);
+  ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+
+  const vals = { cols: v => v, sharp: v => (+v).toFixed(1), gamma: v => (+v).toFixed(2), thr: v => (+v).toFixed(2), dur: v => v + 's' };
+  Object.keys(vals).forEach(id => $(id).addEventListener('input', () => { $(id + 'V').textContent = vals[id]($(id).value); render(); }));
+  ['bg','invert','palette','custom','bgColor','anim','stats','s1','s1l','s2','s2l','s3','s3l','spark'].forEach(id => $(id).addEventListener('input', render));
+  $('bg').addEventListener('input', () => $('bgSub').classList.toggle('on', $('bg').value === 'smart'));
+  $('bgSub').classList.add('on');
+  $('stats').addEventListener('input', () => $('statsSub').classList.toggle('on', $('stats').checked));
+  $('palette').addEventListener('input', () => $('custom').style.visibility = $('palette').value === 'custom' ? 'visible' : 'hidden');
+  $('custom').style.visibility = 'hidden';
+  $('bgColor').addEventListener('input', () => setStage($('bgColor').value === '#ffffff' ? 'light' : 'dark'));
+
+  function setStage(m){ $('stage').classList.toggle('light', m === 'light'); $('darkBtn').setAttribute('aria-pressed', m === 'dark'); $('lightBtn').setAttribute('aria-pressed', m === 'light'); }
+  $('darkBtn').onclick = () => setStage('dark');
+  $('lightBtn').onclick = () => setStage('light');
+  $('replay').onclick = show;
+
+  $('download').onclick = () => {
+    const a = document.createElement('a'); a.href = svgUrl; a.download = 'portrait.svg'; document.body.appendChild(a); a.click(); a.remove();
+    status('Downloaded portrait.svg. Next: upload it to your profile repository.');
+  };
+  $('copy').onclick = async () => {
+    const text = $('snippet').textContent;
+    try { await navigator.clipboard.writeText(text); status('README snippet copied.'); }
+    catch { status('Copying is blocked here. Select the snippet below and copy it by hand.', true); }
+  };
+
+  const q = new URLSearchParams(location.search).get('user');
+  if (q) { $('user').value = q; loadUser(); }
+})();
+</script>
+</body>
+</html>
